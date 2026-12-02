@@ -1,31 +1,265 @@
+import csv
+import os
 import time
+
+from DataStructures.List import array_list as al
+from DataStructures.Graph import digraph as G
+from DataStructures.Graph import edge as E
+from DataStructures.Graph import bfs
+from DataStructures.Stack import stack as st
+
+csv.field_size_limit(2147483647)
+
+data_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Data", "Data")
+
+# Numero esperado de vertices (el archivo 100% tiene 59311 nodos)
+GRAPH_ORDER = 60000
+
 
 def new_logic():
     """
     Crea el catalogo para almacenar las estructuras de datos
+
+    - directed: grafo dirigido, un arco por cada fila de edges (respeta sentidos)
+    - undirected: grafo "no dirigido": ademas de los arcos del archivo, agrega
+      el arco inverso de las vias de un solo sentido (las de doble sentido ya
+      vienen en ambas direcciones en el archivo)
+    - nodes / edges: listas con la informacion de cada nodo y arco
     """
-    #TODO: Llama a las funciónes de creación de las estructuras de datos
-    pass
+    catalog = {
+        "directed": G.new_graph(GRAPH_ORDER),
+        "undirected": G.new_graph(GRAPH_ORDER),
+        "nodes": al.new_list(),
+        "edges": al.new_list(),
+        "traffic_signals": 0,
+        "oneway_edges": 0,
+        "max_time_edge": None,
+        "max_distance_edge": None,
+    }
+    return catalog
 
 
 # Funciones para la carga de datos
 
-def load_data(catalog, filename):
+def load_data(catalog, size):
     """
-    Carga los datos del reto
+    Carga los datos del reto para el tamaño dado ("05", "25", "50", "75", "100")
+    y retorna un diccionario con el reporte de la carga.
     """
-    # TODO: Realizar la carga de datos
-    pass
+    start = get_time()
+    load_nodes(catalog, os.path.join(data_dir, "nodes-" + size + ".csv"))
+    load_edges(catalog, os.path.join(data_dir, "edges-" + size + ".csv"))
+    al.merge_sort(catalog["nodes"], sort_by_node_id)
+    al.merge_sort(catalog["edges"], sort_by_edge_id)
+    end = get_time()
+
+    report = {
+        "time_ms": delta_time(start, end),
+        "num_nodes": G.order(catalog["directed"]),
+        "num_edges_directed": G.size(catalog["directed"]),
+        "num_edges_undirected": G.size(catalog["undirected"]),
+        "max_time_edge": catalog["max_time_edge"],
+        "max_distance_edge": catalog["max_distance_edge"],
+        "traffic_signals": catalog["traffic_signals"],
+        "oneway_edges": catalog["oneway_edges"],
+        "first_nodes": first_n(catalog["nodes"], 5),
+        "last_nodes": last_n(catalog["nodes"], 5),
+        "first_edges": first_n(catalog["edges"], 5),
+        "last_edges": last_n(catalog["edges"], 5),
+    }
+    return report
+
+
+def load_nodes(catalog, filename):
+    """
+    Lee el archivo de nodos e inserta cada nodo como vertice en ambos grafos
+    """
+    with open(filename, encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            node = {
+                "node_id": int(row["node_id"]),
+                "latitude": float(row["latitude"]),
+                "longitude": float(row["longitude"]),
+                "traffic_signal": row["traffic_signal"] == "True",
+            }
+            G.insert_vertex(catalog["directed"], node["node_id"], node)
+            G.insert_vertex(catalog["undirected"], node["node_id"], node)
+            al.add_last(catalog["nodes"], node)
+            if node["traffic_signal"]:
+                catalog["traffic_signals"] += 1
+
+
+def load_edges(catalog, filename):
+    """
+    Lee el archivo de arcos y los agrega a los grafos.
+    El peso de cada arco es el diccionario con toda su informacion.
+    """
+    with open(filename, encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            edge = {
+                "edge_id": int(row["edge_id"]),
+                "source": int(row["source"]),
+                "target": int(row["target"]),
+                "distance_m": float(row["distance_m"]),
+                "speed_kph": float(row["speed_kph"]),
+                "travel_time_s": float(row["travel_time_s"]),
+                "highway": row["highway"],
+                "oneway": row["oneway"] == "True",
+                "name": row["name"],
+            }
+            source = edge["source"]
+            target = edge["target"]
+            G.add_edge(catalog["directed"], source, target, edge)
+            G.add_edge(catalog["undirected"], source, target, edge)
+            if edge["oneway"]:
+                G.add_edge(catalog["undirected"], target, source, edge)
+                catalog["oneway_edges"] += 1
+            al.add_last(catalog["edges"], edge)
+            update_max_edges(catalog, edge)
+
+
+def update_max_edges(catalog, edge):
+    """
+    Actualiza el arco de mayor tiempo de viaje (empate: menor edge_id)
+    y el de mayor distancia (empate: mayor edge_id)
+    """
+    best = catalog["max_time_edge"]
+    if (best is None
+            or edge["travel_time_s"] > best["travel_time_s"]
+            or (edge["travel_time_s"] == best["travel_time_s"]
+                and edge["edge_id"] < best["edge_id"])):
+        catalog["max_time_edge"] = edge
+
+    best = catalog["max_distance_edge"]
+    if (best is None
+            or edge["distance_m"] > best["distance_m"]
+            or (edge["distance_m"] == best["distance_m"]
+                and edge["edge_id"] > best["edge_id"])):
+        catalog["max_distance_edge"] = edge
+
+
+def sort_by_node_id(node_a, node_b):
+    return node_a["node_id"] < node_b["node_id"]
+
+
+def sort_by_edge_id(edge_a, edge_b):
+    return edge_a["edge_id"] < edge_b["edge_id"]
+
+
+def first_n(my_list, n):
+    """
+    Retorna una lista con los primeros n elementos (o todos si hay menos)
+    """
+    size = min(n, al.size(my_list))
+    if size == 0:
+        return al.new_list()
+    return al.sub_list(my_list, 0, size)
+
+
+def last_n(my_list, n):
+    """
+    Retorna una lista con los ultimos n elementos (o todos si hay menos)
+    """
+    size = min(n, al.size(my_list))
+    if size == 0:
+        return al.new_list()
+    return al.sub_list(my_list, al.size(my_list) - size, size)
+
+
+def first_last(my_list, n):
+    """
+    Retorna una lista con los primeros n y los ultimos n elementos
+    (o todos si hay 2n o menos)
+    """
+    result = al.new_list()
+    size = al.size(my_list)
+    if size <= 2 * n:
+        for i in range(size):
+            al.add_last(result, al.get_element(my_list, i))
+    else:
+        for i in range(n):
+            al.add_last(result, al.get_element(my_list, i))
+        for i in range(size - n, size):
+            al.add_last(result, al.get_element(my_list, i))
+    return result
 
 # Funciones de consulta sobre el catálogo
 
 
-def req_1(catalog):
+def req_1(catalog, origin, destination):
     """
-    Retorna el resultado del requerimiento 1
+    Ruta entre dos intersecciones con el menor numero de segmentos.
+
+    Usa BFS sobre el grafo dirigido: BFS recorre por niveles, asi que el
+    primer camino que encuentra hasta cada vertice es el de menos arcos.
+
+    Retorna un diccionario con:
+    - time_ms: tiempo de ejecucion
+    - error: mensaje si algun nodo no existe o no hay ruta (None si hay ruta)
+    - num_nodes, num_edges, total_distance, total_time
+    - nodes: lista (array_list) con la info de los nodos en orden origen -> destino
+    - edges: lista (array_list) con la info de los arcos en orden origen -> destino
     """
-    # TODO: Modificar el requerimiento 1
-    pass
+    start = get_time()
+    graph = catalog["directed"]
+
+    error = validate_nodes(graph, origin, destination)
+    if error is not None:
+        return {"time_ms": delta_time(start, get_time()), "error": error}
+
+    visited = bfs.bfs(graph, origin)
+    path = bfs.path_to(destination, visited)
+    if path is None:
+        return {"time_ms": delta_time(start, get_time()),
+                "error": "No existe una ruta desde el nodo " + str(origin)
+                         + " hasta el nodo " + str(destination) + "."}
+
+    route = path_to_route(graph, path)
+    route["time_ms"] = delta_time(start, get_time())
+    route["error"] = None
+    return route
+
+
+def validate_nodes(graph, origin, destination):
+    """
+    Retorna un mensaje de error si el origen o el destino no existen en el grafo
+    """
+    if not G.contains_vertex(graph, origin):
+        return "El nodo de origen " + str(origin) + " no existe."
+    if not G.contains_vertex(graph, destination):
+        return "El nodo de destino " + str(destination) + " no existe."
+    return None
+
+
+def path_to_route(graph, path):
+    """
+    Convierte una pila con el camino (tope = origen) en listas de nodos y arcos
+    en orden origen -> destino, acumulando distancia y tiempo totales.
+    """
+    nodes = al.new_list()
+    edges = al.new_list()
+    total_distance = 0.0
+    total_time = 0.0
+
+    previous = None
+    while not st.is_empty(path):
+        current = st.pop(path)
+        al.add_last(nodes, G.get_vertex_information(graph, current))
+        if previous is not None:
+            edge = E.weight(G.get_edge(graph, previous, current))
+            al.add_last(edges, edge)
+            total_distance += edge["distance_m"]
+            total_time += edge["travel_time_s"]
+        previous = current
+
+    return {
+        "num_nodes": al.size(nodes),
+        "num_edges": al.size(edges),
+        "total_distance": total_distance,
+        "total_time": total_time,
+        "nodes": nodes,
+        "edges": edges,
+    }
 
 
 def req_2(catalog):
