@@ -9,7 +9,7 @@ from DataStructures.Graph import edge as E
 from DataStructures.Graph import dijsktra_structure as ds
 
 
-def dijkstra(my_graph, source, weight_key=None, node_cost=None):
+def dijkstra(my_graph, source, weight_key=None, node_cost=None, target=None):
     """
     Calcula los caminos de costo minimo desde source.
 
@@ -37,6 +37,8 @@ def dijkstra(my_graph, source, weight_key=None, node_cost=None):
         if info["marked"]:
             continue
         info["marked"] = True
+        if target is not None and vertex == target:
+            break
 
         edges = G.edges_vertex(my_graph, vertex)
         for i in range(al.size(edges)):

@@ -145,6 +145,18 @@ def read_int(message):
             return int(input(message).strip())
         except ValueError:
             print("Valor inválido, ingrese un número entero.")
+            
+def read_float(message):
+    """
+    Pide un número hasta que el usuario ingrese uno valido
+    """
+    while True:
+        try:
+            return float(input(message).strip().replace(",", "."))
+        except ValueError:
+            print("Valor inválido, ingrese un número.")
+
+
 
 
 def is_loaded(control):
@@ -228,8 +240,49 @@ def print_req_2(control):
     """
         Función que imprime la solución del Requerimiento 2 en consola
     """
-    # TODO: Imprimir el resultado del requerimiento 2
-    pass
+    if not is_loaded(control):
+        return
+    print("\nREQUERIMIENTO 2: Ruta de tiempo mínimo dentro de un límite de tiempo")
+    origin = read_int("Identificador del nodo de origen: ")
+    destination = read_int("Identificador del nodo de destino: ")
+    max_time = read_float("Tiempo máximo permitido (segundos): ")
+
+    result = logic.req_2(control, origin, destination, max_time)
+
+    print(f"\nTiempo de ejecución: {result['time_ms']:.2f} milisegundos")
+    if result["error"] is not None:
+        print(result["error"] + "\n")
+        return
+
+    if result["within_limit"]:
+        print(f"El destino SÍ se alcanza dentro del límite de {max_time:.2f} segundos")
+    else:
+        print(f"El destino NO se alcanza dentro del límite de {max_time:.2f} segundos")
+    print(f"Tiempo total de la ruta mínima: {result['total_time']:.2f} segundos")
+    print(f"Distancia total de la ruta: {result['total_distance']:.2f} metros")
+    print(f"Número de nodos: {result['num_nodes']}")
+    print(f"Número de arcos: {result['num_edges']}")
+
+    node_fields = [
+        ("node_id", "Id del nodo"),
+        ("latitude", "Latitud"),
+        ("longitude", "Longitud"),
+    ]
+    print_records("\nPRIMEROS CINCO NODOS DE LA RUTA", "Nodo", result["first_nodes"], node_fields)
+    print_records("\nÚLTIMOS CINCO NODOS DE LA RUTA", "Nodo", result["last_nodes"], node_fields)
+
+    edges = al.new_list()
+    for i in range(al.size(result["edges"])):
+        edge = al.get_element(result["edges"], i)
+        al.add_last(edges, {"edge_id": edge["edge_id"],
+                            "name": street_name(edge),
+                            "travel_time_s": edge["travel_time_s"]})
+    print_first_last("\nARCOS DE LA RUTA", "Arco", edges, [
+        ("edge_id", "Id del arco"),
+        ("name", "Nombre de la vía"),
+        ("travel_time_s", "Tiempo estimado de viaje (s)"),
+    ], 10)
+    print()
 
 
 def print_req_3(control):
@@ -252,8 +305,40 @@ def print_req_5(control):
     """
         Función que imprime la solución del Requerimiento 5 en consola
     """
-    # TODO: Imprimir el resultado del requerimiento 5
-    pass
+    if not is_loaded(control):
+        return
+    print("\nREQUERIMIENTO 5: Red vial mínima para una zona circular")
+    origin = read_int("Identificador del nodo inicial: ")
+    radius = read_float("Radio de la zona (kilómetros): ")
+
+    result = logic.req_5(control, origin, radius)
+
+    print(f"\nTiempo de ejecución: {result['time_ms']:.2f} milisegundos")
+    if result["error"] is not None:
+        print(result["error"] + "\n")
+        return
+
+    print(f"Número total de nodos de la red: {result['num_nodes']}")
+    print(f"Número total de arcos de la red: {result['num_edges']}")
+    print(f"Costo total (distancia) de la red: {result['total_cost']:.2f} metros")
+    print(f"Número de semáforos en la red: {result['signals']}")
+
+    connections = al.new_list()
+    for i in range(al.size(result["connections"])):
+        conn = al.get_element(result["connections"], i)
+        al.add_last(connections, {"edge_id": conn["edge_id"],
+                                  "source": conn["source"],
+                                  "target": conn["target"],
+                                  "name": street_name(conn),
+                                  "distance_m": conn["distance_m"]})
+    print_first_last("\nCONEXIONES DE LA RED", "Conexión", connections, [
+        ("edge_id", "Id del arco"),
+        ("source", "Id del nodo origen"),
+        ("target", "Id del nodo destino"),
+        ("name", "Nombre de la vía"),
+        ("distance_m", "Distancia (m)"),
+    ], 10)
+    print()
 
 
 def print_req_6(control):

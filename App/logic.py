@@ -1,7 +1,10 @@
 import csv
 import os
 import time
+import math
 
+from DataStructures.Queue import queue as q
+from DataStructures.Graph import prim
 from DataStructures.List import array_list as al
 from DataStructures.Map import map_linear_probing as mp
 from DataStructures.Graph import digraph as G
@@ -292,12 +295,31 @@ def path_to_route(graph, keys):
     }
 
 
-def req_2(catalog):
+def req_2(catalog, origin, destination, max_time):
     """
-    Retorna el resultado del requerimiento 2
+    Retorna el resultado del requerimiento 2: Encontrar la ruta de tiempo mínimo entre dos intersecciones dentro de un límite de tiempo
     """
-    # TODO: Modificar el requerimiento 2
-    pass
+    start = get_time()
+    graph = catalog["directed"]
+
+    error = validate_nodes(graph, origin, destination)
+    if error is not None:
+        return {"time_ms": delta_time(start, get_time()), "error": error}
+
+    search = dijkstra.dijkstra(graph, origin, "travel_time_s", None, destination)
+    if not dijkstra.has_path_to(destination, search):
+        return {"time_ms": delta_time(start, get_time()),
+                "error": "No existe una ruta desde el nodo " + str(origin)
+                         + " hasta el nodo " + str(destination) + "."}
+
+    route = path_to_route(graph, dijkstra_path_keys(search, destination))
+    route["max_time"] = max_time
+    route["within_limit"] = route["total_time"] <= max_time
+    route["first_nodes"] = first_n(route["nodes"], 5)
+    route["last_nodes"] = last_n(route["nodes"], 5)
+    route["time_ms"] = delta_time(start, get_time())
+    route["error"] = None
+    return route
 
 
 def req_3(catalog):
@@ -315,13 +337,103 @@ def req_4(catalog):
     # TODO: Modificar el requerimiento 4
     pass
 
+EARTH_RADIUS_KM = 6371.0
 
-def req_5(catalog):
+def req_5(catalog, origin, radius_km):
     """
-    Retorna el resultado del requerimiento 5
+    Retorna el resultado del requerimiento 5: Construir una red vial mínima para conectar una zona circular
     """
-    # TODO: Modificar el requerimiento 5
-    pass
+    start = get_time()
+    graph = catalog["undirected"]
+
+    if not G.contains_vertex(graph, origin):
+        return {"time_ms": delta_time(start, get_time()),
+                "error": "El nodo inicial " + str(origin) + " no existe."}
+
+    zone = zone_graph(graph, origin, radius_km)
+    search = prim.prim_mst(zone, origin)
+    mst_edges = prim.edges_mst(zone, search)
+
+    connections = al.new_list()
+    total_cost = 0.0
+    for i in range(al.size(mst_edges)):
+        mst_edge = al.get_element(mst_edges, i)
+        u = mst_edge["edge_from"]
+        v = mst_edge["to"]
+        edge = E.weight(G.get_edge(graph, u, v))
+        total_cost += edge["distance_m"]
+        al.add_last(connections, {
+            "edge_id": edge["edge_id"],
+            "source": u,
+            "target": v,
+            "name": edge["name"],
+            "distance_m": edge["distance_m"],
+            "low": min(u, v),
+            "high": max(u, v),
+        })
+    al.merge_sort(connections, sort_crit_req_5)
+
+    signals = 0
+    vertices = G.vertices(zone)
+    for i in range(al.size(vertices)):
+        if G.get_vertex_information(zone, al.get_element(vertices, i))["traffic_signal"]:
+            signals += 1
+
+    return {
+        "time_ms": delta_time(start, get_time()),
+        "error": None,
+        "num_nodes": G.order(zone),
+        "num_edges": al.size(connections),
+        "total_cost": total_cost,
+        "signals": signals,
+        "connections": connections,
+    }
+    
+
+def haversine(lat1, lon1, lat2, lon2):
+    phi1 = math.radians(lat1)
+    phi2 = math.radians(lat2)
+    d_phi = math.radians(lat2 - lat1)
+    d_lambda = math.radians(lon2 - lon1)
+    a = (math.sin(d_phi / 2) ** 2
+         + math.cos(phi1) * math.cos(phi2) * math.sin(d_lambda / 2) ** 2)
+    return 2 * EARTH_RADIUS_KM * math.asin(math.sqrt(a))
+
+
+def zone_graph(graph, origin, radius_km):
+    center = G.get_vertex_information(graph, origin)
+    zone = G.new_graph(1000)
+    in_zone = mp.new_map(1000, 0.5)
+
+    G.insert_vertex(zone, origin, center)
+    mp.put(in_zone, origin, True)
+    queue = q.new_queue()
+    q.enqueue(queue, origin)
+
+    while not q.is_empty(queue):
+        vertex = q.dequeue(queue)
+        edges = G.edges_vertex(graph, vertex)
+        for i in range(al.size(edges)):
+            edge = al.get_element(edges, i)
+            w = E.to(edge)
+            inside = mp.get(in_zone, w)
+            if inside is None:
+                node = G.get_vertex_information(graph, w)
+                inside = haversine(center["latitude"], center["longitude"],
+                                   node["latitude"], node["longitude"]) <= radius_km
+                mp.put(in_zone, w, inside)
+                if inside:
+                    G.insert_vertex(zone, w, node)
+                    q.enqueue(queue, w)
+            if inside:
+                G.add_edge(zone, vertex, w, E.weight(edge)["distance_m"])
+    return zone
+
+
+def sort_crit_req_5(conn_a, conn_b):
+    if conn_a["low"] != conn_b["low"]:
+        return conn_a["low"] < conn_b["low"]
+    return conn_a["high"] < conn_b["high"]
 
 SIGNAL_WAIT_S = 30
 
