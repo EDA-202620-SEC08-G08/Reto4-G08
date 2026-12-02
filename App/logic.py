@@ -3,9 +3,11 @@ import os
 import time
 
 from DataStructures.List import array_list as al
+from DataStructures.Map import map_linear_probing as mp
 from DataStructures.Graph import digraph as G
 from DataStructures.Graph import edge as E
 from DataStructures.Graph import bfs
+from DataStructures.Graph import dijsktra as dijkstra
 from DataStructures.Stack import stack as st
 
 csv.field_size_limit(2147483647)
@@ -214,7 +216,7 @@ def req_1(catalog, origin, destination):
                 "error": "No existe una ruta desde el nodo " + str(origin)
                          + " hasta el nodo " + str(destination) + "."}
 
-    route = path_to_route(graph, path)
+    route = path_to_route(graph, stack_to_list(path))
     route["time_ms"] = delta_time(start, get_time())
     route["error"] = None
     return route
@@ -231,20 +233,47 @@ def validate_nodes(graph, origin, destination):
     return None
 
 
-def path_to_route(graph, path):
+def stack_to_list(path):
     """
-    Convierte una pila con el camino (tope = origen) en listas de nodos y arcos
-    en orden origen -> destino, acumulando distancia y tiempo totales.
+    Vacia una pila de vertices en una lista, en el orden en que salen
+    (del tope hacia el fondo).
+    """
+    keys = al.new_list()
+    while not st.is_empty(path):
+        al.add_last(keys, st.pop(path))
+    return keys
+
+
+def reverse_list(my_list):
+    """
+    Retorna una lista nueva con los elementos en orden inverso
+    """
+    result = al.new_list()
+    for i in range(al.size(my_list) - 1, -1, -1):
+        al.add_last(result, al.get_element(my_list, i))
+    return result
+
+
+def path_to_route(graph, keys):
+    """
+    Recibe la lista de vertices del camino en orden origen -> destino y arma
+    las listas de nodos y arcos, acumulando distancia y tiempo de viaje.
+    Tambien cuenta los semaforos de los nodos intermedios (sin origen ni destino).
     """
     nodes = al.new_list()
     edges = al.new_list()
     total_distance = 0.0
     total_time = 0.0
+    signals = 0
+    size = al.size(keys)
 
     previous = None
-    while not st.is_empty(path):
-        current = st.pop(path)
-        al.add_last(nodes, G.get_vertex_information(graph, current))
+    for i in range(size):
+        current = al.get_element(keys, i)
+        node = G.get_vertex_information(graph, current)
+        al.add_last(nodes, node)
+        if 0 < i < size - 1 and node["traffic_signal"]:
+            signals += 1
         if previous is not None:
             edge = E.weight(G.get_edge(graph, previous, current))
             al.add_last(edges, edge)
@@ -257,6 +286,7 @@ def path_to_route(graph, path):
         "num_edges": al.size(edges),
         "total_distance": total_distance,
         "total_time": total_time,
+        "signals": signals,
         "nodes": nodes,
         "edges": edges,
     }
@@ -293,12 +323,82 @@ def req_5(catalog):
     # TODO: Modificar el requerimiento 5
     pass
 
-def req_6(catalog):
+SIGNAL_WAIT_S = 30
+
+
+def req_6(catalog, origin, destination):
     """
-    Retorna el resultado del requerimiento 6
+    Ruta "circular": ida origen -> destino de tiempo minimo y regreso
+    destino -> origen con el menor numero de segmentos (grafo dirigido).
+
+    Cada nodo intermedio con semaforo suma SIGNAL_WAIT_S segundos.
+    - Ida: Dijkstra con costo travel_time_s del arco + 30 s si el vertice al
+      que se llega tiene semaforo y no es el destino (el origen nunca se
+      vuelve a alcanzar porque es el primero en marcarse).
+    - Regreso: BFS desde el destino (menos arcos) y luego se suman los
+      semaforos de sus nodos intermedios.
+
+    Retorna time_ms, error (None si hay ambas rutas), outbound y inbound,
+    cada una con num_edges, total_distance, travel_time, signals,
+    signal_time, total_time y edges.
     """
-    # TODO: Modificar el requerimiento 6
-    pass
+    start = get_time()
+    graph = catalog["directed"]
+
+    error = validate_nodes(graph, origin, destination)
+    if error is not None:
+        return {"time_ms": delta_time(start, get_time()), "error": error}
+
+    def signal_cost(vertex):
+        if vertex == destination:
+            return 0
+        if G.get_vertex_information(graph, vertex)["traffic_signal"]:
+            return SIGNAL_WAIT_S
+        return 0
+
+    # Ida: tiempo minimo con penalizacion por semaforo
+    search = dijkstra.dijkstra(graph, origin, "travel_time_s", signal_cost)
+    if not dijkstra.has_path_to(destination, search):
+        return {"time_ms": delta_time(start, get_time()),
+                "error": "No existe una ruta de ida desde el nodo " + str(origin)
+                         + " hasta el nodo " + str(destination) + "."}
+    outbound = circular_leg(graph, dijkstra_path_keys(search, destination))
+
+    # Regreso: menor numero de segmentos
+    visited = bfs.bfs(graph, destination)
+    path = bfs.path_to(origin, visited)
+    if path is None:
+        return {"time_ms": delta_time(start, get_time()),
+                "error": "No existe una ruta de regreso desde el nodo " + str(destination)
+                         + " hasta el nodo " + str(origin) + "."}
+    inbound = circular_leg(graph, stack_to_list(path))
+
+    return {"time_ms": delta_time(start, get_time()), "error": None,
+            "outbound": outbound, "inbound": inbound}
+
+
+def dijkstra_path_keys(search, destination):
+    """
+    Reconstruye el camino de Dijkstra en orden origen -> destino siguiendo
+    edge_from desde el destino (O(L), L = vertices del camino).
+    """
+    keys = al.new_list()
+    current = destination
+    while current is not None:
+        al.add_last(keys, current)
+        current = mp.get(search["visited"], current)["edge_from"]
+    return reverse_list(keys)
+
+
+def circular_leg(graph, keys):
+    """
+    Arma un tramo del req 6 y agrega el tiempo detenido en semaforos
+    """
+    leg = path_to_route(graph, keys)
+    leg["travel_time"] = leg["total_time"]
+    leg["signal_time"] = leg["signals"] * SIGNAL_WAIT_S
+    leg["total_time"] = leg["travel_time"] + leg["signal_time"]
+    return leg
 
 
 # Funciones para medir tiempos de ejecucion

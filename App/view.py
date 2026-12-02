@@ -260,8 +260,48 @@ def print_req_6(control):
     """
         Función que imprime la solución del Requerimiento 6 en consola
     """
-    # TODO: Imprimir el resultado del requerimiento 6
-    pass
+    if not is_loaded(control):
+        return
+    print("\nREQUERIMIENTO 6: Ruta circular (ida y vuelta)")
+    origin = read_int("Identificador del nodo de origen: ")
+    destination = read_int("Identificador del nodo de destino: ")
+
+    result = logic.req_6(control, origin, destination)
+
+    print(f"\nTiempo de ejecución: {result['time_ms']:.2f} milisegundos")
+    if result["error"] is not None:
+        print(result["error"] + "\n")
+        return
+
+    print_circular_leg("\nRUTA DE IDA (menor tiempo)", result["outbound"])
+    print_circular_leg("\nRUTA DE REGRESO (menor número de segmentos)", result["inbound"])
+    print()
+
+
+def print_circular_leg(title, leg):
+    """
+    Imprime un tramo (ida o regreso) del requerimiento 6
+    """
+    print(title)
+    print(f"Distancia total: {leg['total_distance']:.2f} metros")
+    print(f"Tiempo total (con semáforos): {leg['total_time']:.2f} segundos")
+    print(f"Tiempo detenido en semáforos: {leg['signal_time']:.2f} segundos "
+          f"({leg['signals']} semáforos)")
+    print(f"Número de arcos: {leg['num_edges']}")
+
+    edges = al.new_list()
+    for i in range(al.size(leg["edges"])):
+        edge = al.get_element(leg["edges"], i)
+        al.add_last(edges, {"edge_id": edge["edge_id"],
+                            "name": street_name(edge),
+                            "travel_time_s": edge["travel_time_s"],
+                            "distance_m": edge["distance_m"]})
+    print_first_last("\nArcos de la ruta:", "Arco", edges, [
+        ("edge_id", "Id del arco"),
+        ("name", "Nombre de la vía"),
+        ("travel_time_s", "Tiempo estimado de viaje (s)"),
+        ("distance_m", "Longitud (m)"),
+    ], 10)
 
 # Se crea la lógica asociado a la vista
 control = new_logic()
