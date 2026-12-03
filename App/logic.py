@@ -198,6 +198,8 @@ def req_1(catalog, origin, destination):
     Usa BFS sobre el grafo dirigido: BFS recorre por niveles, asi que el
     primer camino que encuentra hasta cada vertice es el de menos arcos.
 
+    Complejidad: O(V + E)
+
     Retorna un diccionario con:
     - time_ms: tiempo de ejecucion
     - error: mensaje si algun nodo no existe o no hay ruta (None si hay ruta)
@@ -566,6 +568,8 @@ def req_6(catalog, origin, destination):
       vuelve a alcanzar porque es el primero en marcarse).
     - Regreso: BFS desde el destino (menos arcos) y luego se suman los
       semaforos de sus nodos intermedios.
+
+    Complejidad: O((V + E) log V)
 
     Retorna time_ms, error (None si hay ambas rutas), outbound y inbound,
     cada una con num_edges, total_distance, travel_time, signals,

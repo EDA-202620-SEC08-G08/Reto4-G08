@@ -129,13 +129,6 @@ def print_record(record, fields):
         print(f"{label}: {value}")
 
 
-def print_data(control, id):
-    """
-        Función que imprime un dato dado su ID
-    """
-    #TODO: Realizar la función para imprimir un elemento
-    pass
-
 def read_int(message):
     """
     Pide un entero hasta que el usuario ingrese uno valido
