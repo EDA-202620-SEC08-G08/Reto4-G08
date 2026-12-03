@@ -289,16 +289,77 @@ def print_req_3(control):
     """
         Función que imprime la solución del Requerimiento 3 en consola
     """
-    # TODO: Imprimir el resultado del requerimiento 3
-    pass
+    if not is_loaded(control):
+        return
+    print("\nREQUERIMIENTO 3: Ruta de menor distancia entre dos intersecciones")
+    origin = read_int("Identificador del nodo de origen: ")
+    destination = read_int("Identificador del nodo de destino: ")
+
+    result = logic.req_3(control, origin, destination)
+
+    print(f"\nTiempo de ejecución: {result['time_ms']:.2f} milisegundos")
+    if result["error"] is not None:
+        print(result["error"] + "\n")
+        return
+
+    print(f"Distancia total de la ruta: {result['total_distance']:.2f} metros")
+    print(f"Tiempo estimado total de viaje: {result['total_time']:.2f} segundos")
+    print(f"Número de nodos: {result['num_nodes']}")
+    print(f"Número de segmentos: {result['num_edges']}")
+
+    node_fields = [
+        ("node_id", "Id del nodo"),
+        ("latitude", "Latitud"),
+        ("longitude", "Longitud"),
+    ]
+    print_records("\nPRIMEROS CINCO NODOS DE LA RUTA", "Nodo", result["first_nodes"], node_fields)
+    print_records("\nÚLTIMOS CINCO NODOS DE LA RUTA", "Nodo", result["last_nodes"], node_fields)
+
+    edges = al.new_list()
+    for i in range(al.size(result["edges"])):
+        edge = al.get_element(result["edges"], i)
+        al.add_last(edges, {"edge_id": edge["edge_id"],
+                            "name": street_name(edge),
+                            "distance_m": edge["distance_m"]})
+    print_first_last("\nARCOS DE LA RUTA", "Arco", edges, [
+        ("edge_id", "Id del arco"),
+        ("name", "Nombre de la vía"),
+        ("distance_m", "Longitud estimada del segmento (m)"),
+    ], 10)
+    print()
 
 
 def print_req_4(control):
     """
         Función que imprime la solución del Requerimiento 4 en consola
     """
-    # TODO: Imprimir el resultado del requerimiento 4
-    pass
+    if not is_loaded(control):
+        return
+    print("\nREQUERIMIENTO 4: Tiempos mínimos y distancias mínimas desde una intersección")
+    origin = read_int("Identificador del nodo inicial: ")
+
+    result = logic.req_4(control, origin)
+
+    print(f"\nTiempo de ejecución: {result['time_ms']:.2f} milisegundos")
+    if result["error"] is not None:
+        print(result["error"] + "\n")
+        return
+
+    print(f"Total de nodos alcanzables (incluye el nodo inicial): {result['reachable']}")
+    print(f"Total de nodos NO alcanzables: {result['unreachable']}")
+    print(f"Nodo alcanzable más lejano en tiempo: {result['farthest_time']['node_id']} "
+          f"({result['farthest_time']['value']:.2f} segundos)")
+    print(f"Nodo alcanzable más lejano en distancia: {result['farthest_distance']['node_id']} "
+          f"({result['farthest_distance']['value']:.2f} metros)")
+
+    print_first_last("\nNODOS ALCANZABLES (ordenados por Id)", "Nodo", result["nodes"], [
+        ("node_id", "Id del nodo"),
+        ("time_nodes", "Nodos de la ruta de tiempo mínimo"),
+        ("min_time", "Tiempo total mínimo (s)"),
+        ("distance_nodes", "Nodos de la ruta de distancia mínima"),
+        ("min_distance", "Distancia total mínima (m)"),
+    ], 10)
+    print()
 
 
 def print_req_5(control):

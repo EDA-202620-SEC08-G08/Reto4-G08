@@ -322,20 +322,140 @@ def req_2(catalog, origin, destination, max_time):
     return route
 
 
-def req_3(catalog):
+def req_3(catalog, origin, destination):
     """
-    Retorna el resultado del requerimiento 3
+    Ruta de menor distancia entre dos intersecciones.
+
+    Usa Dijkstra sobre el grafo dirigido con costo distance_m (todos los
+    pesos son positivos). Se detiene apenas marca el destino (target).
+
+    Retorna un diccionario con:
+    - time_ms: tiempo de ejecucion
+    - error: mensaje si algun nodo no existe o no hay ruta (None si hay ruta)
+    - num_nodes, num_edges, total_distance, total_time
+    - first_nodes / last_nodes: 5 primeros y 5 ultimos nodos de la ruta
+    - edges: lista (array_list) con la info de los arcos en orden de la ruta
     """
-    # TODO: Modificar el requerimiento 3
-    pass
+    start = get_time()
+    graph = catalog["directed"]
+
+    error = validate_nodes(graph, origin, destination)
+    if error is not None:
+        return {"time_ms": delta_time(start, get_time()), "error": error}
+
+    search = dijkstra.dijkstra(graph, origin, "distance_m", None, destination)
+    if not dijkstra.has_path_to(destination, search):
+        return {"time_ms": delta_time(start, get_time()),
+                "error": "No existe una ruta desde el nodo " + str(origin)
+                         + " hasta el nodo " + str(destination)}
+
+    route = path_to_route(graph, dijkstra_path_keys(search, destination))
+    route["first_nodes"] = first_n(route["nodes"], 5)
+    route["last_nodes"] = last_n(route["nodes"], 5)
+    route["time_ms"] = delta_time(start, get_time())
+    route["error"] = None
+    return route
 
 
-def req_4(catalog):
+def req_4(catalog, origin):
     """
-    Retorna el resultado del requerimiento 4
+    Compara, para cada intersección alcanzable desde origin, la ruta de
+    tiempo mínimo (travel_time_s) y la ruta de distancia mínima (distance_m).
+
+    Usa dos Dijkstra completos (sin target) sobre el grafo dirigido.
+    Los nodos alcanzables son los que quedan marcados en la busqueda.
+
+    Retorna un diccionario con:
+    - time_ms, error (None si el nodo existe)
+    - reachable / unreachable: total de nodos alcanzables (incluye origin) y no alcanzables
+    - farthest_time / farthest_distance: {"node_id", "value"} del nodo más lejano
+      (empate: menor id)
+    - nodes: lista (array_list) ordenada por id con, para cada nodo alcanzable,
+      time_nodes, min_time, distance_nodes y min_distance
     """
-    # TODO: Modificar el requerimiento 4
-    pass
+    start = get_time()
+    graph = catalog["directed"]
+
+    if not G.contains_vertex(graph, origin):
+        return {"time_ms": delta_time(start, get_time()),
+                "error": "El nodo inicial " + str(origin) + " no existe en la red vial"}
+
+    time_search = dijkstra.dijkstra(graph, origin, "travel_time_s")
+    distance_search = dijkstra.dijkstra(graph, origin, "distance_m")
+
+    time_counts = path_node_counts(graph, time_search)
+    distance_counts = path_node_counts(graph, distance_search)
+
+    nodes = al.new_list()
+    farthest_time = None
+    farthest_distance = None
+    vertices = G.vertices(graph)
+    for i in range(al.size(vertices)):
+        v = al.get_element(vertices, i)
+        if dijkstra.has_path_to(v, time_search):
+            record = {
+                "node_id": v,
+                "time_nodes": mp.get(time_counts, v),
+                "min_time": dijkstra.dist_to(v, time_search),
+                "distance_nodes": mp.get(distance_counts, v),
+                "min_distance": dijkstra.dist_to(v, distance_search),
+            }
+            al.add_last(nodes, record)
+            farthest_time = farther(farthest_time, v, record["min_time"])
+            farthest_distance = farther(farthest_distance, v, record["min_distance"])
+
+    al.merge_sort(nodes, sort_by_node_id)
+    reachable = al.size(nodes)
+
+    return {
+        "time_ms": delta_time(start, get_time()),
+        "error": None,
+        "reachable": reachable,
+        "unreachable": G.order(graph) - reachable,
+        "farthest_time": farthest_time,
+        "farthest_distance": farthest_distance,
+        "nodes": nodes,
+    }
+
+
+def farther(best, node_id, value):
+    """
+    Retorna el más lejano entre best y (node_id, value).
+    Empate en el valor: gana el de menor id.
+    """
+    if (best is None or value > best["value"]
+            or (value == best["value"] and node_id < best["node_id"])):
+        return {"node_id": node_id, "value": value}
+    return best
+
+
+def path_node_counts(graph, search):
+    """
+    Calcula, para cada vertice alcanzable en una busqueda de Dijkstra, el
+    numero de nodos de su ruta minima desde el origen (el origen cuenta 1).
+
+    Usa memorizacion: count(v) = count(edge_from(v)) + 1. Cada vertice se
+    resuelve una sola vez, asi que el costo total es O(V) en lugar de
+    reconstruir un camino por vertice (O(V * L)).
+    """
+    visited = search["visited"]
+    counts = mp.new_map(G.order(graph), 0.5)
+    mp.put(counts, search["source"], 1)
+
+    vertices = G.vertices(graph)
+    for i in range(al.size(vertices)):
+        v = al.get_element(vertices, i)
+        if dijkstra.has_path_to(v, search) and not mp.contains(counts, v):
+            pending = st.new_stack()
+            current = v
+            while not mp.contains(counts, current):
+                st.push(pending, current)
+                current = mp.get(visited, current)["edge_from"]
+            count = mp.get(counts, current)
+            while not st.is_empty(pending):
+                count += 1
+                mp.put(counts, st.pop(pending), count)
+    return counts
 
 EARTH_RADIUS_KM = 6371.0
 
