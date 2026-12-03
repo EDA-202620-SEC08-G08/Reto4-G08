@@ -343,12 +343,10 @@ def req_5(catalog, origin, radius_km):
     """
     Retorna el resultado del requerimiento 5: Construir una red vial mínima para conectar una zona circular
     """
-    start = get_time()
     graph = catalog["undirected"]
 
     if not G.contains_vertex(graph, origin):
-        return {"time_ms": delta_time(start, get_time()),
-                "error": "El nodo inicial " + str(origin) + " no existe."}
+        return {"error": "El nodo inicial " + str(origin) + " no existe."}
 
     zone = zone_graph(graph, origin, radius_km)
     search = prim.prim_mst(zone, origin)
@@ -379,8 +377,7 @@ def req_5(catalog, origin, radius_km):
         if G.get_vertex_information(zone, al.get_element(vertices, i))["traffic_signal"]:
             signals += 1
 
-    return {
-        "time_ms": delta_time(start, get_time()),
+    return { 
         "error": None,
         "num_nodes": G.order(zone),
         "num_edges": al.size(connections),

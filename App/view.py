@@ -313,12 +313,11 @@ def print_req_5(control):
 
     result = logic.req_5(control, origin, radius)
 
-    print(f"\nTiempo de ejecución: {result['time_ms']:.2f} milisegundos")
     if result["error"] is not None:
-        print(result["error"] + "\n")
+        print("\n" + result["error"] + "\n")
         return
 
-    print(f"Número total de nodos de la red: {result['num_nodes']}")
+    print(f"\nNúmero total de nodos de la red: {result['num_nodes']}")
     print(f"Número total de arcos de la red: {result['num_edges']}")
     print(f"Costo total (distancia) de la red: {result['total_cost']:.2f} metros")
     print(f"Número de semáforos en la red: {result['signals']}")
